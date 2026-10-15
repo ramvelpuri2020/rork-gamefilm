@@ -1,0 +1,13 @@
+{
+  "apps": [
+    {
+      "name": "GameFilm",
+      "path": "ios-gamefilm",
+      "framework": "swift",
+      "settings": {
+        "swiftSibling": false
+      }
+    }
+  ],
+  "$schema": "https://rork.com/schema/rork.json"
+}
