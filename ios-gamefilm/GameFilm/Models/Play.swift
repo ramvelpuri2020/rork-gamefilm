@@ -94,8 +94,45 @@ nonisolated struct Play: Codable, Hashable, Identifiable, Sendable {
     var samples: [TelemetrySample]
     var metrics: PlayMetrics
     var insights: [Insight]
+    /// Last local or remote modification; newest wins when syncing.
+    var updatedAt: Date = Date()
+    /// True until this record's latest change has reached the cloud.
+    var needsUpload: Bool = true
+    /// True once the clip file is stored in the cloud bucket.
+    var videoUploaded: Bool = false
 
     var aspect: Double { frameHeight / max(frameWidth, 1) }
+
+    /// Sample plays are seeded locally and never leave the device.
+    var isCloudEligible: Bool { source != .sample }
+}
+
+extension Play {
+    nonisolated private enum CodingKeys: String, CodingKey {
+        case id, title, position, date, source, videoFileName, duration, frameWidth, frameHeight
+        case yardsAcross, downfieldSign, samples, metrics, insights, updatedAt, needsUpload, videoUploaded
+    }
+
+    nonisolated init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        title = try c.decode(String.self, forKey: .title)
+        position = try c.decode(PlayerPosition.self, forKey: .position)
+        date = try c.decode(Date.self, forKey: .date)
+        source = try c.decode(PlaySource.self, forKey: .source)
+        videoFileName = try c.decodeIfPresent(String.self, forKey: .videoFileName)
+        duration = try c.decode(Double.self, forKey: .duration)
+        frameWidth = try c.decode(Double.self, forKey: .frameWidth)
+        frameHeight = try c.decode(Double.self, forKey: .frameHeight)
+        yardsAcross = try c.decode(Double.self, forKey: .yardsAcross)
+        downfieldSign = try c.decode(Double.self, forKey: .downfieldSign)
+        samples = try c.decode([TelemetrySample].self, forKey: .samples)
+        metrics = try c.decode(PlayMetrics.self, forKey: .metrics)
+        insights = try c.decode([Insight].self, forKey: .insights)
+        updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? date
+        needsUpload = try c.decodeIfPresent(Bool.self, forKey: .needsUpload) ?? true
+        videoUploaded = try c.decodeIfPresent(Bool.self, forKey: .videoUploaded) ?? false
+    }
 }
 
 nonisolated enum ThrowResult: String, Codable, Sendable {
@@ -113,6 +150,11 @@ nonisolated struct ThrowRecord: Codable, Hashable, Identifiable, Sendable {
     var distanceYds: Double
     var arcHeightYds: Double
     var result: ThrowResult
+    var updatedAt: Date = Date()
+    var needsUpload: Bool = true
+
+    /// Seeded sample throws carry negative numbers and never sync.
+    var isCloudEligible: Bool { number > 0 }
 
     var depthLabel: String {
         switch distanceYds {
@@ -120,6 +162,26 @@ nonisolated struct ThrowRecord: Codable, Hashable, Identifiable, Sendable {
         case ..<20: "Intermediate"
         default: "Deep"
         }
+    }
+}
+
+extension ThrowRecord {
+    nonisolated private enum CodingKeys: String, CodingKey {
+        case id, number, date, velocityMph, airTime, distanceYds, arcHeightYds, result, updatedAt, needsUpload
+    }
+
+    nonisolated init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        number = try c.decode(Int.self, forKey: .number)
+        date = try c.decode(Date.self, forKey: .date)
+        velocityMph = try c.decode(Double.self, forKey: .velocityMph)
+        airTime = try c.decode(Double.self, forKey: .airTime)
+        distanceYds = try c.decode(Double.self, forKey: .distanceYds)
+        arcHeightYds = try c.decode(Double.self, forKey: .arcHeightYds)
+        result = try c.decode(ThrowResult.self, forKey: .result)
+        updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? date
+        needsUpload = try c.decodeIfPresent(Bool.self, forKey: .needsUpload) ?? true
     }
 }
 

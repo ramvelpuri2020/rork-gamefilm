@@ -222,9 +222,12 @@ struct ClipRow: View {
                         .font(.body.weight(.medium))
                         .foregroundStyle(Theme.ink)
                         .lineLimit(1)
-                    Text(subtitle)
-                        .font(.caption)
-                        .foregroundStyle(Theme.secondary)
+                    HStack(spacing: 8) {
+                        Text(subtitle)
+                            .font(.caption)
+                            .foregroundStyle(Theme.secondary)
+                        ClipStateBadge(play: play)
+                    }
                 }
                 Spacer()
                 ScoreRing(score: play.metrics.score, size: 46, lineWidth: 4, color: Theme.success)

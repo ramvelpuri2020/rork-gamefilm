@@ -4,7 +4,9 @@ import UIKit
 
 struct AnalysisView: View {
     @Environment(PlayStore.self) private var store
+    @Environment(CloudSync.self) private var sync
     @State private var replay = ReplayController()
+    @State private var downloadTask: Task<Void, Never>?
     @State private var isFullscreen = false
     @State private var isExporting = false
     @State private var exportedURL: URL?
@@ -88,11 +90,19 @@ struct AnalysisView: View {
     }
 
     private func loadSelected() {
+        downloadTask?.cancel()
         guard let play = store.selectedPlay else {
             replay.tearDown()
             return
         }
-        replay.load(play: play, videoURL: store.videoURL(for: play))
+        let localURL = store.videoURL(for: play)
+        replay.load(play: play, videoURL: localURL)
+        guard localURL == nil, play.videoUploaded else { return }
+        downloadTask = Task {
+            guard let url = await sync.ensureLocalVideo(for: play), !Task.isCancelled,
+                  store.selectedPlay?.id == play.id else { return }
+            replay.load(play: play, videoURL: url)
+        }
     }
 
     // MARK: Content
@@ -109,6 +119,7 @@ struct AnalysisView: View {
                             .foregroundStyle(Theme.ink)
                             .lineLimit(1)
                         Spacer()
+                        ClipStateBadge(play: play)
                         Text(play.source == .sample ? "Sample" : play.position.rawValue)
                             .font(.caption.weight(.bold))
                             .foregroundStyle(Theme.accent)

@@ -3,7 +3,10 @@ import SwiftUI
 
 struct ProgressTabView: View {
     @Environment(PlayStore.self) private var store
+    @Environment(AuthManager.self) private var auth
+    @Environment(CloudSync.self) private var sync
     @State private var range: ProgressRange = .week
+    @State private var showSignOutConfirm = false
 
     enum ProgressRange: String, CaseIterable, Identifiable {
         case week = "7 days"
@@ -32,10 +35,22 @@ struct ProgressTabView: View {
         return store.throwRecords.filter { $0.date >= cutoff }
     }
 
+    private static let dayFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.calendar = Calendar(identifier: .iso8601)
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = .current
+        f.dateFormat = "yyyy-MM-dd"
+        return f
+    }()
+
     private var activeDays: Set<Date> {
         let cal = Calendar.current
         var days = Set(store.plays.map { cal.startOfDay(for: $0.date) })
         days.formUnion(store.throwRecords.map { cal.startOfDay(for: $0.date) })
+        for (key, reps) in store.cloudDailyReps where reps > 0 {
+            if let day = Self.dayFormatter.date(from: key) { days.insert(cal.startOfDay(for: day)) }
+        }
         return days
     }
 
@@ -43,6 +58,7 @@ struct ProgressTabView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 14) {
+                    accountRow
                     PillSegmented(options: ProgressRange.allCases, selection: $range, title: { $0.rawValue })
                     dailyGoal
                     consistency
@@ -55,15 +71,83 @@ struct ProgressTabView: View {
             .scrollIndicators(.hidden)
             .background(Theme.canvas)
             .navigationTitle("Progress")
+            .confirmationDialog("Sign out of GameFilm?", isPresented: $showSignOutConfirm, titleVisibility: .visible) {
+                Button("Sign out", role: .destructive) {
+                    Task { await sync.signOut() }
+                }
+            } message: {
+                Text("Your plays stay safe in the cloud. Local copies are removed from this phone.")
+            }
         }
+    }
+
+    // MARK: Account
+
+    private var accountRow: some View {
+        HStack(spacing: 14) {
+            avatar
+            VStack(alignment: .leading, spacing: 3) {
+                Text(auth.user?.displayName ?? "Player")
+                    .font(.headline)
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(1)
+                HStack(spacing: 6) {
+                    SyncStatusPill()
+                    if let at = sync.lastSyncedAt {
+                        Text(at.formatted(.relative(presentation: .named)))
+                            .font(.caption2)
+                            .foregroundStyle(Theme.secondary)
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+            Menu {
+                Button("Sync now", systemImage: "arrow.triangle.2.circlepath") { sync.scheduleSync() }
+                Button("Sign out", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
+                    showSignOutConfirm = true
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.body.weight(.bold))
+                    .foregroundStyle(Theme.ink)
+                    .frame(width: 40, height: 40)
+                    .background(Theme.chip, in: .circle)
+            }
+        }
+        .card(padding: 14)
+    }
+
+    private var avatar: some View {
+        ZStack {
+            Circle().fill(Theme.accentSoft)
+            if let picture = auth.user?.picture, let url = URL(string: picture) {
+                AsyncImage(url: url) { image in
+                    image.resizable().aspectRatio(contentMode: .fill)
+                } placeholder: {
+                    initials
+                }
+                .clipShape(.circle)
+            } else {
+                initials
+            }
+        }
+        .frame(width: 50, height: 50)
+    }
+
+    private var initials: some View {
+        Text(auth.user?.initials ?? "P")
+            .font(.system(.headline, design: .rounded).weight(.bold))
+            .foregroundStyle(Theme.accent)
     }
 
     // MARK: Daily goal
 
     private var dailyGoal: some View {
         let goal = 5
-        let today = store.plays.filter { Calendar.current.isDateInToday($0.date) }.count
+        let localToday = store.plays.filter { Calendar.current.isDateInToday($0.date) }.count
             + store.throwRecords.filter { Calendar.current.isDateInToday($0.date) && $0.number > 0 }.count
+        let cloudToday = store.cloudDailyReps[Self.dayFormatter.string(from: .now)] ?? 0
+        let today = max(localToday, cloudToday)
         let fraction = min(Double(today) / Double(goal), 1)
         return HStack(spacing: 18) {
             ZStack {

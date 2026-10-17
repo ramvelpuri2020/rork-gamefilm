@@ -15,21 +15,59 @@ final class PlayStore {
     var plays: [Play] = []
     var throwRecords: [ThrowRecord] = []
     var calibration: FieldCalibration = FieldCalibration() {
-        didSet { save() }
+        didSet {
+            guard !isLoading, calibration != oldValue else { return }
+            profileNeedsUpload = true
+            save()
+        }
     }
     var selectedPlayID: UUID?
     var selectedTab: AppTab = .upload
 
-    private struct Snapshot: Codable {
+    /// Chosen position for the profile (set by Upload / future onboarding).
+    var preferredPosition: PlayerPosition = .wr {
+        didSet {
+            guard !isLoading, preferredPosition != oldValue else { return }
+            profileNeedsUpload = true
+            save()
+        }
+    }
+
+    // MARK: Sync bookkeeping
+
+    var profileNeedsUpload = false
+    var pendingPlayDeletes: [UUID] = []
+    var pendingThrowDeletes: [UUID] = []
+    var lastSyncAt: Date?
+    /// Reps per day pulled from the cloud (yyyy-MM-dd), merged into streaks.
+    var cloudDailyReps: [String: Int] = [:]
+
+    /// Called after every local change so the sync engine can schedule a push.
+    var onChange: (() -> Void)?
+
+    nonisolated private struct Snapshot: Codable, Sendable {
         var plays: [Play]
         var throwRecords: [ThrowRecord]
         var calibration: FieldCalibration
+        var preferredPosition: PlayerPosition?
+        var profileNeedsUpload: Bool?
+        var pendingPlayDeletes: [UUID]?
+        var pendingThrowDeletes: [UUID]?
+        var lastSyncAt: Date?
+        var cloudDailyReps: [String: Int]?
     }
 
     private var isLoading = false
 
     init() {
         load()
+    }
+
+    var hasPendingChanges: Bool {
+        profileNeedsUpload
+            || !pendingPlayDeletes.isEmpty || !pendingThrowDeletes.isEmpty
+            || plays.contains { $0.isCloudEligible && ($0.needsUpload || ($0.videoFileName != nil && !$0.videoUploaded)) }
+            || throwRecords.contains { $0.isCloudEligible && $0.needsUpload }
     }
 
     nonisolated static var documentsURL: URL {
@@ -60,8 +98,112 @@ final class PlayStore {
     }
 
     func add(_ play: Play) {
+        var play = play
+        play.updatedAt = Date()
+        play.needsUpload = true
         plays.append(play)
         save()
+    }
+
+    /// Replaces a play in place without touching sync flags (used by the sync engine).
+    func replaceFromCloud(_ play: Play) {
+        if let i = plays.firstIndex(where: { $0.id == play.id }) {
+            plays[i] = play
+        } else {
+            plays.append(play)
+        }
+        save(notify: false)
+    }
+
+    func removeFromCloud(playID: UUID) {
+        if let play = plays.first(where: { $0.id == playID }), let url = videoURL(for: play) {
+            try? FileManager.default.removeItem(at: url)
+        }
+        plays.removeAll { $0.id == playID }
+        if selectedPlayID == playID { selectedPlayID = nil }
+        save(notify: false)
+    }
+
+    func markUploaded(playIDs: [UUID], videoUploadedIDs: [UUID] = []) {
+        for i in plays.indices {
+            if playIDs.contains(plays[i].id) { plays[i].needsUpload = false }
+            if videoUploadedIDs.contains(plays[i].id) { plays[i].videoUploaded = true }
+        }
+        save(notify: false)
+    }
+
+    func replaceFromCloud(_ record: ThrowRecord) {
+        if let i = throwRecords.firstIndex(where: { $0.id == record.id }) {
+            throwRecords[i] = record
+        } else {
+            throwRecords.append(record)
+        }
+        save(notify: false)
+    }
+
+    func removeFromCloud(throwID: UUID) {
+        throwRecords.removeAll { $0.id == throwID }
+        save(notify: false)
+    }
+
+    func markUploaded(throwIDs: [UUID]) {
+        for i in throwRecords.indices where throwIDs.contains(throwRecords[i].id) {
+            throwRecords[i].needsUpload = false
+        }
+        save(notify: false)
+    }
+
+    func clearPendingDeletes(playIDs: [UUID], throwIDs: [UUID]) {
+        pendingPlayDeletes.removeAll { playIDs.contains($0) }
+        pendingThrowDeletes.removeAll { throwIDs.contains($0) }
+        save(notify: false)
+    }
+
+    func applyCloudCalibration(_ remote: FieldCalibration, position: PlayerPosition?) {
+        isLoading = true
+        calibration = remote
+        if let position { preferredPosition = position }
+        isLoading = false
+        profileNeedsUpload = false
+        save(notify: false)
+    }
+
+    func markProfileUploaded() {
+        profileNeedsUpload = false
+        save(notify: false)
+    }
+
+    func finishSync(at date: Date, dailyReps: [String: Int]) {
+        lastSyncAt = date
+        cloudDailyReps.merge(dailyReps) { _, new in new }
+        save(notify: false)
+    }
+
+    /// Reps logged on a given day from local plays and throws.
+    func localReps(on day: Date) -> Int {
+        let cal = Calendar.current
+        return plays.filter { $0.isCloudEligible && cal.isDate($0.date, inSameDayAs: day) }.count
+            + throwRecords.filter { $0.isCloudEligible && cal.isDate($0.date, inSameDayAs: day) }.count
+    }
+
+    /// Wipes everything on device (used on sign out) and reseeds samples.
+    func resetLocalData() {
+        try? FileManager.default.removeItem(at: Self.clipsURL)
+        try? FileManager.default.removeItem(at: storeURL)
+        isLoading = true
+        plays = []
+        throwRecords = []
+        calibration = FieldCalibration()
+        preferredPosition = .wr
+        profileNeedsUpload = false
+        pendingPlayDeletes = []
+        pendingThrowDeletes = []
+        lastSyncAt = nil
+        cloudDailyReps = [:]
+        selectedPlayID = nil
+        seedSamples()
+        isLoading = false
+        save(notify: false)
     }
 
     func open(_ play: Play) {
@@ -73,12 +215,15 @@ final class PlayStore {
         if let url = videoURL(for: play) { try? FileManager.default.removeItem(at: url) }
         plays.removeAll { $0.id == play.id }
         if selectedPlayID == play.id { selectedPlayID = nil }
+        if play.isCloudEligible { pendingPlayDeletes.append(play.id) }
         save()
     }
 
     func rename(_ play: Play, to title: String) {
         guard let i = plays.firstIndex(where: { $0.id == play.id }) else { return }
         plays[i].title = title
+        plays[i].updatedAt = Date()
+        plays[i].needsUpload = true
         save()
     }
 
@@ -100,6 +245,9 @@ final class PlayStore {
     }
 
     func addThrow(_ record: ThrowRecord) {
+        var record = record
+        record.updatedAt = Date()
+        record.needsUpload = true
         throwRecords.append(record)
         save()
     }
@@ -107,25 +255,34 @@ final class PlayStore {
     func setResult(_ result: ThrowResult, for record: ThrowRecord) {
         guard let i = throwRecords.firstIndex(where: { $0.id == record.id }) else { return }
         throwRecords[i].result = result
+        throwRecords[i].updatedAt = Date()
+        throwRecords[i].needsUpload = true
         save()
     }
 
     func deleteThrow(_ record: ThrowRecord) {
         throwRecords.removeAll { $0.id == record.id }
+        if record.isCloudEligible { pendingThrowDeletes.append(record.id) }
         save()
     }
 
     // MARK: Persistence
 
-    private func save() {
+    private func save(notify: Bool = true) {
         guard !isLoading else { return }
-        let snapshot = Snapshot(plays: plays, throwRecords: throwRecords, calibration: calibration)
+        let snapshot = Snapshot(
+            plays: plays, throwRecords: throwRecords, calibration: calibration,
+            preferredPosition: preferredPosition, profileNeedsUpload: profileNeedsUpload,
+            pendingPlayDeletes: pendingPlayDeletes, pendingThrowDeletes: pendingThrowDeletes,
+            lastSyncAt: lastSyncAt, cloudDailyReps: cloudDailyReps
+        )
         do {
             let data = try JSONEncoder().encode(snapshot)
             try data.write(to: storeURL, options: .atomic)
         } catch {
             print("GameFilm save failed: \(error.localizedDescription)")
         }
+        if notify { onChange?() }
     }
 
     private func load() {
@@ -136,6 +293,12 @@ final class PlayStore {
             plays = snapshot.plays
             throwRecords = snapshot.throwRecords
             calibration = snapshot.calibration
+            preferredPosition = snapshot.preferredPosition ?? .wr
+            profileNeedsUpload = snapshot.profileNeedsUpload ?? false
+            pendingPlayDeletes = snapshot.pendingPlayDeletes ?? []
+            pendingThrowDeletes = snapshot.pendingThrowDeletes ?? []
+            lastSyncAt = snapshot.lastSyncAt
+            cloudDailyReps = snapshot.cloudDailyReps ?? [:]
             return
         }
         seedSamples()
@@ -161,7 +324,8 @@ final class PlayStore {
             plays.append(Play(
                 title: spec.0, position: spec.1, date: date, source: .sample, videoFileName: nil,
                 duration: samples.last?.t ?? 6.8, frameWidth: 1920, frameHeight: 1080,
-                yardsAcross: yards, downfieldSign: 1, samples: samples, metrics: metrics, insights: insights
+                yardsAcross: yards, downfieldSign: 1, samples: samples, metrics: metrics, insights: insights,
+                updatedAt: date, needsUpload: false
             ))
         }
         let throwSpecs: [(Double, Double, Double, ThrowResult)] = [
@@ -171,7 +335,8 @@ final class PlayStore {
         for (i, s) in throwSpecs.enumerated() {
             throwRecords.append(ThrowRecord(
                 number: -(i + 1), date: Date().addingTimeInterval(Double(-i) * 86_400 * 0.7),
-                velocityMph: s.0, airTime: s.1, distanceYds: s.2, arcHeightYds: s.2 * 0.18, result: s.3
+                velocityMph: s.0, airTime: s.1, distanceYds: s.2, arcHeightYds: s.2 * 0.18, result: s.3,
+                needsUpload: false
             ))
         }
     }
