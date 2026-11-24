@@ -16,6 +16,7 @@ enum Config {
     nonisolated static let EXPO_PUBLIC_RORK_AUTH_URL = "https://api.rork.com"
     nonisolated static let EXPO_PUBLIC_SUPABASE_ANON_KEY = ""
     nonisolated static let EXPO_PUBLIC_SUPABASE_URL = ""
+    nonisolated static let RORK_PUBLIC_REVENUECAT_IOS_API_KEY = ""
 
     nonisolated static let allValues: [String: String] = [
         "EXPO_PUBLIC_PROJECT_ID": EXPO_PUBLIC_PROJECT_ID,
@@ -23,5 +24,6 @@ enum Config {
         "EXPO_PUBLIC_RORK_AUTH_URL": EXPO_PUBLIC_RORK_AUTH_URL,
         "EXPO_PUBLIC_SUPABASE_ANON_KEY": EXPO_PUBLIC_SUPABASE_ANON_KEY,
         "EXPO_PUBLIC_SUPABASE_URL": EXPO_PUBLIC_SUPABASE_URL,
+        "RORK_PUBLIC_REVENUECAT_IOS_API_KEY": RORK_PUBLIC_REVENUECAT_IOS_API_KEY,
     ]
 }

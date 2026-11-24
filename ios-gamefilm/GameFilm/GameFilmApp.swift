@@ -8,6 +8,7 @@ struct GameFilmApp: App {
     private let auth = AuthManager.shared
 
     init() {
+        PurchaseManager.configure()
         let store = PlayStore()
         _store = State(initialValue: store)
         _sync = State(initialValue: CloudSync(store: store, auth: AuthManager.shared))
@@ -25,11 +26,12 @@ struct GameFilmApp: App {
     }
 }
 
-/// Gates the tabs behind sign-in and kicks off sync when a session appears.
+/// Gates the tabs behind onboarding + sign-in and kicks off sync when a session appears.
 struct RootView: View {
     @Environment(AuthManager.self) private var auth
     @Environment(CloudSync.self) private var sync
     @Environment(\.scenePhase) private var scenePhase
+    @State private var onboardingDone = UserDefaults.standard.bool(forKey: "onboarding_completed_v1")
 
     var body: some View {
         ZStack {
@@ -39,6 +41,9 @@ struct RootView: View {
             } else if auth.user != nil {
                 ContentView()
                     .transition(.opacity)
+            } else if !onboardingDone {
+                OnboardingFlowView { completeOnboarding() }
+                    .transition(.opacity)
             } else {
                 SignInView()
                     .transition(.opacity)
@@ -47,7 +52,12 @@ struct RootView: View {
         .animation(.easeInOut(duration: 0.3), value: auth.user == nil)
         .animation(.easeInOut(duration: 0.3), value: auth.isLoading)
         .onChange(of: auth.user) { _, user in
-            if user != nil { sync.scheduleSync() }
+            if let user {
+                sync.scheduleSync()
+                Task { await PurchaseManager.shared.handleSignIn(userID: user.id) }
+            } else {
+                Task { await PurchaseManager.shared.handleSignOut() }
+            }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active, auth.user != nil { sync.scheduleSync() }
@@ -55,5 +65,10 @@ struct RootView: View {
         .task {
             if auth.user != nil { sync.scheduleSync() }
         }
+    }
+
+    private func completeOnboarding() {
+        onboardingDone = true
+        UserDefaults.standard.set(true, forKey: "onboarding_completed_v1")
     }
 }

@@ -5,8 +5,10 @@ struct ProgressTabView: View {
     @Environment(PlayStore.self) private var store
     @Environment(AuthManager.self) private var auth
     @Environment(CloudSync.self) private var sync
+    @State private var purchases = PurchaseManager.shared
     @State private var range: ProgressRange = .week
     @State private var showSignOutConfirm = false
+    @State private var showPaywall = false
 
     enum ProgressRange: String, CaseIterable, Identifiable {
         case week = "7 days"
@@ -59,6 +61,7 @@ struct ProgressTabView: View {
             ScrollView {
                 VStack(spacing: 14) {
                     accountRow
+                    proRow
                     PillSegmented(options: ProgressRange.allCases, selection: $range, title: { $0.rawValue })
                     dailyGoal
                     consistency
@@ -78,7 +81,42 @@ struct ProgressTabView: View {
             } message: {
                 Text("Your plays stay safe in the cloud. Local copies are removed from this phone.")
             }
+            .sheet(isPresented: $showPaywall) {
+                PaywallView { showPaywall = false }
+            }
         }
+    }
+
+    // MARK: Pro
+
+    private var proRow: some View {
+        Button {
+            Haptics.light()
+            showPaywall = true
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: purchases.isPro ? "crown.fill" : "crown")
+                    .font(.headline)
+                    .foregroundStyle(purchases.isPro ? Theme.success : Theme.accent)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Game Film Pro")
+                        .font(.headline)
+                        .foregroundStyle(Theme.ink)
+                    Text(purchases.isPro ? "Active — thanks for supporting the film room" : "Unlimited breakdowns and detailed fixes")
+                        .font(.caption)
+                        .foregroundStyle(Theme.secondary)
+                }
+                Spacer(minLength: 0)
+                if !purchases.isPro {
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(Theme.secondary)
+                }
+            }
+            .card(padding: 14)
+        }
+        .buttonStyle(.plain)
+        .disabled(purchases.isPro)
     }
 
     // MARK: Account

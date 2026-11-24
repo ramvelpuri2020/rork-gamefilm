@@ -47,6 +47,44 @@ export type Database = {
           },
         ]
       }
+      onboarding_events: {
+        Row: {
+          anon_id: string | null
+          answer: string | null
+          created_at: string
+          event: string
+          id: string
+          screen: string
+          user_id: string | null
+        }
+        Insert: {
+          anon_id?: string | null
+          answer?: string | null
+          created_at?: string
+          event: string
+          id?: string
+          screen: string
+          user_id?: string | null
+        }
+        Update: {
+          anon_id?: string | null
+          answer?: string | null
+          created_at?: string
+          event?: string
+          id?: string
+          screen?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "onboarding_events_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       plays: {
         Row: {
           created_at: string | null
@@ -129,8 +167,10 @@ export type Database = {
           daily_goal: number
           downfield_right: boolean
           email: string | null
+          free_analysis_used: boolean
           id: string
           name: string | null
+          onboarding: Json | null
           position: string | null
           updated_at: string | null
           yards_across: number
@@ -142,8 +182,10 @@ export type Database = {
           daily_goal?: number
           downfield_right?: boolean
           email?: string | null
+          free_analysis_used?: boolean
           id: string
           name?: string | null
+          onboarding?: Json | null
           position?: string | null
           updated_at?: string | null
           yards_across?: number
@@ -155,8 +197,10 @@ export type Database = {
           daily_goal?: number
           downfield_right?: boolean
           email?: string | null
+          free_analysis_used?: boolean
           id?: string
           name?: string | null
+          onboarding?: Json | null
           position?: string | null
           updated_at?: string | null
           yards_across?: number

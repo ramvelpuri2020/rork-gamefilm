@@ -5,6 +5,8 @@ import UIKit
 struct AnalysisView: View {
     @Environment(PlayStore.self) private var store
     @Environment(CloudSync.self) private var sync
+    @State private var purchases = PurchaseManager.shared
+    @State private var showPaywall = false
     @State private var replay = ReplayController()
     @State private var downloadTask: Task<Void, Never>?
     @State private var isFullscreen = false
@@ -32,6 +34,9 @@ struct AnalysisView: View {
             .toolbar { toolbarContent }
         }
         .onAppear { loadSelected() }
+        .sheet(isPresented: $showPaywall) {
+            PaywallView { showPaywall = false }
+        }
         .onChange(of: store.selectedPlay?.id) { _, _ in loadSelected() }
         .onDisappear { replay.pause() }
         .sheet(item: Binding(get: { exportedURL.map(ShareItem.init) }, set: { exportedURL = $0?.url })) { item in
@@ -158,7 +163,23 @@ struct AnalysisView: View {
                 .card()
 
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("AI insights").font(.subheadline.weight(.medium)).foregroundStyle(Theme.secondary)
+                    HStack {
+                        Text("AI insights").font(.subheadline.weight(.medium)).foregroundStyle(Theme.secondary)
+                        if !purchases.isPro {
+                            Spacer()
+                            Button {
+                                Haptics.light()
+                                showPaywall = true
+                            } label: {
+                                Label("Pro", systemImage: "lock.fill")
+                                    .font(.caption2.weight(.heavy))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
+                                    .background(Theme.accent, in: .capsule)
+                            }
+                        }
+                    }
                     ForEach(play.insights) { insight in
                         Button {
                             replay.pause()
@@ -167,9 +188,20 @@ struct AnalysisView: View {
                             InsightRow(insight: insight)
                         }
                         .buttonStyle(.plain)
+                        .disabled(!purchases.isPro)
+                        .opacity(purchases.isPro ? 1 : 0.75)
                         if insight.id != play.insights.last?.id {
                             Divider().overlay(Theme.hairline).padding(.leading, 48)
                         }
+                    }
+                    if !purchases.isPro {
+                        Button {
+                            Haptics.light()
+                            showPaywall = true
+                        } label: {
+                            Text("Unlock detailed fixes with Pro").frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(PrimaryButtonStyle(tint: Theme.accent))
                     }
                 }
                 .card()
