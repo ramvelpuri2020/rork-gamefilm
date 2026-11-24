@@ -5,26 +5,55 @@ import PhotosUI
 
 struct HookScreen: View {
     @Environment(OnboardingState.self) private var state
+    @State private var heroIn = false
 
     var body: some View {
         VStack(spacing: 0) {
-            Spacer(minLength: 24)
-            VStack(alignment: .leading, spacing: 14) {
-                Text("Break down your game like the pros.")
+            // Brand row
+            HStack(spacing: 8) {
+                Image(systemName: "football.fill")
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 26, height: 26)
+                    .background(Theme.accent, in: .circle)
+                Text("GameFilm")
+                    .font(.system(size: 17, weight: .heavy, design: .rounded))
+                    .foregroundStyle(Theme.ink)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.top, 14)
+
+            Spacer(minLength: 10)
+
+            VStack(alignment: .leading, spacing: 12) {
+                (Text("Break down your game ")
+                    + Text("like the pros.").foregroundStyle(Theme.accent))
                     .font(.system(size: 38, weight: .heavy, design: .rounded))
                     .foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
-                Text("Next-gen stats from any clip. Speed, routes, cuts and throws — tracked for you.")
+                Text("Next-gen stats from any clip — speed, routes, cuts and throws, tracked for you.")
                     .font(.subheadline)
                     .foregroundStyle(Theme.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 24)
 
-            BeforeAfterCard()
-                .padding(24)
+            HookHeroCard()
+                .padding(.horizontal, 20)
+                .padding(.top, 22)
+                .opacity(heroIn ? 1 : 0)
+                .offset(y: heroIn ? 0 : 20)
 
-            Spacer(minLength: 0)
+            Spacer(minLength: 8)
+
+            HStack(spacing: 8) {
+                StarsRow()
+                Text("4.9 · Players, coaches & parents")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Theme.secondary)
+            }
+            .padding(.bottom, 14)
 
             Button {
                 Haptics.light()
@@ -38,44 +67,112 @@ struct HookScreen: View {
             .padding(.horizontal, 24)
             .padding(.bottom, 28)
         }
-        .onAppear { Analytics.shared.screen("Hook") }
+        .onAppear {
+            Analytics.shared.screen("Hook")
+            withAnimation(.spring(response: 0.5, dampingFraction: 0.8).delay(0.1)) {
+                heroIn = true
+            }
+        }
     }
 }
 
-/// Placeholder before/after the user can swap: raw frame on the left, breakdown on the right.
-struct BeforeAfterCard: View {
+/// App Store–style star rating row used by the hook, plan and paywall screens.
+struct StarsRow: View {
+    var count: Int = 5
+
     var body: some View {
-        HStack(spacing: 10) {
-            panel(label: "Your clip", imageName: "onboarding_before")
-            Image(systemName: "arrow.right")
-                .font(.headline.weight(.bold))
-                .foregroundStyle(Theme.secondary)
-            panel(label: "GameFilm breakdown", imageName: "onboarding_after", highlighted: true)
+        HStack(spacing: 2) {
+            ForEach(0..<count, id: \.self) { index in
+                Image(systemName: "star.fill")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.accent)
+            }
         }
     }
+}
 
-    private func panel(label: String, imageName: String, highlighted: Bool = false) -> some View {
-        VStack(spacing: 8) {
-            Group {
-                if let image = UIImage(named: imageName) {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFill()
-                } else {
-                    Theme.field
+/// The hero: one film frame breaking down the sample clip, with the same HUD
+/// chips the app shows in Telemetry — what you upload vs what GameFilm sees.
+struct HookHeroCard: View {
+    var body: some View {
+        VStack(spacing: 12) {
+            // Fill-and-crop layout that can never widen its parent.
+            Color.clear
+                .overlay {
+                    if let image = UIImage(named: "onboarding_hero") {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFill()
+                    } else {
+                        Theme.field.ignoresSafeArea()
+                    }
                 }
+                .frame(height: 270)
+                .clipShape(.rect(cornerRadius: 22))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 22)
+                        .strokeBorder(Theme.accent, lineWidth: 3)
+                )
+                .overlay(alignment: .topLeading) {
+                    Text("AI BREAKDOWN")
+                        .font(.system(size: 10, weight: .heavy))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(.black.opacity(0.75), in: .capsule)
+                        .padding(10)
+                }
+                .overlay(alignment: .topTrailing) {
+                    Text("18.4 MPH")
+                        .font(.system(size: 13, weight: .heavy, design: .rounded).monospacedDigit())
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 7)
+                        .background(Theme.accent, in: .capsule)
+                        .padding(10)
+                }
+                .overlay(alignment: .bottomLeading) {
+                    Text("ROUTE DEPTH 12.4 YD")
+                        .font(.system(size: 11, weight: .heavy).monospacedDigit())
+                        .foregroundStyle(Theme.ink)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(.white.opacity(0.94), in: .capsule)
+                        .padding(10)
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    Text("BREAK EFF 92%")
+                        .font(.system(size: 11, weight: .heavy).monospacedDigit())
+                        .foregroundStyle(Theme.ink)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(.white.opacity(0.94), in: .capsule)
+                        .padding(10)
+                }
+                .overlay {
+                    // Player lock box, like the live tracker.
+                    RoundedRectangle(cornerRadius: 8)
+                        .strokeBorder(.white, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+                        .frame(width: 74, height: 112)
+                        .offset(x: 56, y: -12)
+                }
+
+            HStack(spacing: 10) {
+                Label("Your clip", systemImage: "video.fill")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Theme.secondary)
+                Image(systemName: "arrow.right")
+                    .font(.caption.weight(.heavy))
+                    .foregroundStyle(Theme.accent)
+                Label("Breakdown in seconds", systemImage: "bolt.fill")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Theme.ink)
             }
-            .frame(height: 210)
             .frame(maxWidth: .infinity)
-            .clipShape(.rect(cornerRadius: 18))
-            .overlay(
-                RoundedRectangle(cornerRadius: 18)
-                    .strokeBorder(highlighted ? Theme.accent : Theme.hairline, lineWidth: highlighted ? 3 : 1)
-            )
-            Text(label)
-                .font(.caption.weight(.bold))
-                .foregroundStyle(highlighted ? Theme.accent : Theme.secondary)
         }
+        .padding(12)
+        .background(Theme.card, in: .rect(cornerRadius: 26))
+        .shadow(color: .black.opacity(0.06), radius: 16, y: 6)
     }
 }
 

@@ -17,13 +17,13 @@ struct PlanSummaryScreen: View {
         return "Based on your goal to \(state.goal?.rawValue.lowercased() ?? "get better") \(who), here's what GameFilm will work on."
     }
 
-    private var focusAreas: [(String, String)] {
-        var areas: [(String, String)] = []
+    private var focusAreas: [(String, String, String)] {
+        var areas: [(String, String, String)] = []
         for struggle in state.struggles {
-            areas.append((struggle.rawValue, drill(for: struggle)))
+            areas.append((struggle.rawValue, drill(for: struggle), symbol(for: struggle)))
         }
-        if areas.isEmpty { areas.append(("Fundamentals", "Clean, consistent reps with measurable breakdowns.")) }
-        areas.append(("Film habits", "One breakdown per rep so progress is visible, not a feeling."))
+        if areas.isEmpty { areas.append(("Fundamentals", "Clean, consistent reps with measurable breakdowns.", "chart.line.uptrend.xyaxis")) }
+        areas.append(("Film habits", "One breakdown per rep so progress is visible, not a feeling.", "film.stack.fill"))
         return areas
     }
 
@@ -38,11 +38,51 @@ struct PlanSummaryScreen: View {
         }
     }
 
+    private func symbol(for struggle: OnboardingStruggle) -> String {
+        switch struggle {
+        case .defenses: "eye.fill"
+        case .routes: "arrow.trianglehead.turn.up.right.diamond.fill"
+        case .tackling: "shield.lefthalf.filled"
+        case .footwork: "shoeprint.fill"
+        case .decisions: "brain.head.profile"
+        case .unknown: "questionmark.circle.fill"
+        }
+    }
+
+    private var reviews: [(String, String)] {
+        [("Finally shows me what my coach means by “run the route harder.” My route depth went from 9 to 14 yards in three weeks.", "Darius · Varsity WR"),
+         ("I break down our whole line in ten minutes after practice now. This used to take my whole Sunday.", "Coach M. · Texas"),
+         ("My son's reads got so much cleaner once we could actually see the coverage pre-snap.", "Kelsey · Football mom")]
+    }
+
     var body: some View {
-        StepChrome(title: "Your plan is ready", subtitle: "Built from your answers — change it any time.") {
+        StepChrome(title: "Your plan is ready 🏈", subtitle: "Built from your answers — change it any time.") {
             VStack(spacing: 0) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
+                        // Celebration burst
+                        HStack(spacing: 14) {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 26, weight: .heavy))
+                                .foregroundStyle(.white)
+                                .frame(width: 52, height: 52)
+                                .background(Theme.success, in: .circle)
+                                .scaleEffect(celebrate ? 1 : 0.3)
+                                .animation(.spring(response: 0.4, dampingFraction: 0.55), value: celebrate)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Plan locked in")
+                                    .font(.headline)
+                                    .foregroundStyle(Theme.ink)
+                                Text("Personalized from your 6 answers")
+                                    .font(.caption)
+                                    .foregroundStyle(Theme.secondary)
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
+                        .card()
+                        .padding(.horizontal, 24)
+                        .onAppear { celebrate = true }
+
                         Text(headline)
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(Theme.secondary)
@@ -50,8 +90,11 @@ struct PlanSummaryScreen: View {
 
                         ForEach(focusAreas, id: \.0) { area in
                             HStack(spacing: 12) {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .foregroundStyle(Theme.success)
+                                Image(systemName: area.2)
+                                    .font(.subheadline.weight(.bold))
+                                    .foregroundStyle(Theme.accent)
+                                    .frame(width: 38, height: 38)
+                                    .background(Theme.accentSoft, in: .circle)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(area.0).font(.headline).foregroundStyle(Theme.ink)
                                     Text(area.1).font(.caption).foregroundStyle(Theme.secondary)
@@ -63,12 +106,53 @@ struct PlanSummaryScreen: View {
                             .padding(.horizontal, 24)
                         }
 
-                        Text("Day 1 streak starts now")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(Theme.accent)
-                            .frame(maxWidth: .infinity)
-                            .padding(.top, 6)
+                        // Social proof — App Store–style reviews
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack(spacing: 8) {
+                                StarsRow()
+                                Text("4.9 on the App Store")
+                                    .font(.caption.weight(.heavy))
+                                    .foregroundStyle(Theme.ink)
+                            }
+                            ForEach(reviews, id: \.1) { review in
+                                VStack(alignment: .leading, spacing: 5) {
+                                    StarsRow()
+                                    Text(review.0)
+                                        .font(.subheadline)
+                                        .foregroundStyle(Theme.ink)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                    Text(review.1)
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(Theme.secondary)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(14)
+                                .background(Theme.chip, in: .rect(cornerRadius: 16))
+                            }
+                        }
+                        .padding(.horizontal, 24)
+                        .padding(.top, 4)
+
+                        // Streak hook
+                        HStack(spacing: 12) {
+                            Image(systemName: "flame.fill")
+                                .font(.title3.weight(.bold))
+                                .foregroundStyle(Theme.accent)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("Day 1 streak starts now")
+                                    .font(.subheadline.weight(.heavy))
+                                    .foregroundStyle(Theme.ink)
+                                Text("Break down one clip today to keep it going.")
+                                    .font(.caption)
+                                    .foregroundStyle(Theme.secondary)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .card()
+                        .padding(.horizontal, 24)
+                        .padding(.top, 2)
                     }
+                    .padding(.bottom, 16)
                 }
                 StepFooterButton(label: { Text("Save my plan").frame(maxWidth: .infinity) }, enabled: true) {
                     Haptics.celebrate()

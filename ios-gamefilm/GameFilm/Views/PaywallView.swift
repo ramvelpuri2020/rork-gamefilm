@@ -26,9 +26,10 @@ struct PaywallView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     header
+                    benefits
                     if let selected { planList(selected: selected) } else { planListPlaceholder }
                     if let selected, PurchaseManager.hasFreeTrial(selected) { trialTimeline(for: selected) }
-                    benefits
+                    proof
                 }
                 .padding(.horizontal, 20)
                 .padding(.bottom, 16)
@@ -47,11 +48,9 @@ struct PaywallView: View {
     // MARK: Sections
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(spacing: 8) {
             HStack {
-                Text("Game Film Pro")
-                    .font(.system(size: 30, weight: .heavy, design: .rounded))
-                    .foregroundStyle(Theme.ink)
+                Color.clear.frame(width: 32, height: 32)
                 Spacer()
                 Button {
                     Haptics.light()
@@ -65,11 +64,25 @@ struct PaywallView: View {
                 }
                 .accessibilityLabel("Close")
             }
+            .padding(.top, 8)
+
+            Image(systemName: "crown.fill")
+                .font(.system(size: 24, weight: .bold))
+                .foregroundStyle(Theme.accent)
+                .frame(width: 56, height: 56)
+                .background(Theme.accentSoft, in: .circle)
+                .padding(.top, 2)
+
+            Text("Game Film Pro")
+                .font(.system(size: 30, weight: .heavy, design: .rounded))
+                .foregroundStyle(Theme.ink)
             Text("Break down every rep. Unlimited film, unlimited clips.")
                 .font(.subheadline)
                 .foregroundStyle(Theme.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.top, 8)
+        .frame(maxWidth: .infinity)
     }
 
     private var planListPlaceholder: some View {
@@ -113,17 +126,46 @@ struct PaywallView: View {
     }
 
     private var benefits: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("What Pro unlocks").font(.subheadline.weight(.bold)).foregroundStyle(Theme.secondary)
-            ForEach(["Unlimited film breakdowns", "Detailed fixes with drill suggestions", "Clips stored and synced in the cloud"], id: \.self) { benefit in
-                HStack(spacing: 10) {
-                    Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.success)
-                    Text(benefit).font(.subheadline).foregroundStyle(Theme.ink)
-                }
-            }
+        VStack(alignment: .leading, spacing: 14) {
+            benefit("infinity", "Unlimited film breakdowns", "Every clip, every rep — no monthly cap.")
+            benefit("lightbulb.fill", "Detailed fixes, not just stats", "What went wrong and the drill to fix it.")
+            benefit("icloud.fill", "Everything synced in the cloud", "Clips and progress safe on every device.")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card()
+    }
+
+    private func benefit(_ symbol: String, _ title: String, _ caption: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol)
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(Theme.accent)
+                .frame(width: 36, height: 36)
+                .background(Theme.accentSoft, in: .circle)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .font(.subheadline.weight(.heavy))
+                    .foregroundStyle(Theme.ink)
+                Text(caption)
+                    .font(.caption)
+                    .foregroundStyle(Theme.secondary)
+            }
+        }
+    }
+
+    private var proof: some View {
+        HStack(spacing: 8) {
+            StarsRow()
+            Text("4.9 on the App Store")
+                .font(.caption.weight(.heavy))
+                .foregroundStyle(Theme.secondary)
+            Text("·")
+                .foregroundStyle(Theme.secondary)
+            Text("Cancel anytime")
+                .font(.caption.weight(.heavy))
+                .foregroundStyle(Theme.secondary)
+        }
+        .frame(maxWidth: .infinity)
     }
 
     private func trialTimeline(for package: Package) -> some View {
@@ -269,15 +311,24 @@ private struct PlanCard: View {
         Button {
             action()
         } label: {
-            HStack(spacing: 12) {
+            HStack(alignment: .center, spacing: 12) {
                 Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
                     .foregroundStyle(isSelected ? Theme.accent : Theme.secondary.opacity(0.5))
                     .font(.title3)
                 VStack(alignment: .leading, spacing: 3) {
-                    // The billed amount and period are the largest, boldest element.
-                    Text("\(package.storeProduct.localizedPriceString) / \(periodWord)")
-                        .font(.system(.headline, design: .rounded).weight(.bold))
-                        .foregroundStyle(Theme.ink)
+                    HStack(spacing: 8) {
+                        Text(planTitle)
+                            .font(.headline)
+                            .foregroundStyle(Theme.ink)
+                        if savings != nil {
+                            Text(savings!)
+                                .font(.caption2.weight(.heavy))
+                                .foregroundStyle(Theme.success)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 3)
+                                .background(Theme.success.opacity(0.14), in: .capsule)
+                        }
+                    }
                     if let perMonth {
                         Text(perMonth)
                             .font(.caption)
@@ -285,13 +336,14 @@ private struct PlanCard: View {
                     }
                 }
                 Spacer(minLength: 0)
-                if savings != nil {
-                    Text(savings!)
-                        .font(.caption.weight(.heavy))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(Theme.success, in: .capsule)
+                VStack(alignment: .trailing, spacing: 2) {
+                    // The billed amount is the largest element on the card.
+                    Text(package.storeProduct.localizedPriceString)
+                        .font(.system(.title3, design: .rounded).weight(.heavy).monospacedDigit())
+                        .foregroundStyle(Theme.ink)
+                    Text("per \(periodWord)")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(Theme.secondary)
                 }
             }
             .padding(16)
@@ -300,6 +352,7 @@ private struct PlanCard: View {
                 RoundedRectangle(cornerRadius: 20)
                     .strokeBorder(isSelected ? Theme.accent : Theme.hairline, lineWidth: isSelected ? 2.5 : 1)
             )
+            .shadow(color: isSelected ? Theme.accent.opacity(0.14) : .black.opacity(0.04), radius: isSelected ? 10 : 6, y: 4)
             .overlay(alignment: .topTrailing) {
                 if isSelected, savings != nil {
                     Text("Best value")
@@ -311,9 +364,19 @@ private struct PlanCard: View {
                         .offset(x: -10, y: -12)
                 }
             }
+            .scaleEffect(isSelected ? 1.0 : 0.99)
+            .animation(.spring(response: 0.3, dampingFraction: 0.7), value: isSelected)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private var planTitle: String {
+        switch package.storeProduct.subscriptionPeriod?.unit {
+        case .year: "Annual"
+        case .month: "Monthly"
+        default: package.storeProduct.localizedTitle
+        }
     }
 
     private var periodWord: String {
