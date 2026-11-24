@@ -93,7 +93,22 @@ struct PaywallView: View {
                 Text(purchases.errorMessage ?? "Plans couldn't load. Check your connection and reopen.")
                     .font(.subheadline)
                     .foregroundStyle(Theme.secondary)
-                    .padding(.vertical, 20)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 20)
+                Button {
+                    Haptics.light()
+                    Task {
+                        await purchases.loadOffering()
+                        selected = purchases.annualPackage ?? purchases.packages.first
+                    }
+                } label: {
+                    Label("Try again", systemImage: "arrow.clockwise")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(Theme.accent)
+                        .padding(.vertical, 14)
+                }
+                .padding(.bottom, 20)
             }
         }
         .frame(maxWidth: .infinity)
