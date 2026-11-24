@@ -12,7 +12,7 @@
 set -uo pipefail
 
 ENDPOINT="https://ai.hackclub.com/proxy/v1/chat/completions"
-MODEL="google/gemini-4-hydrogen"
+MODEL="${GF_MODEL:-google/gemini-4-hydrogen}"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
