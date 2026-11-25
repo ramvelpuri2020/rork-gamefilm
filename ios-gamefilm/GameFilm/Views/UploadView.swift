@@ -140,7 +140,9 @@ struct UploadView: View {
             StepRow(title: "Player isolation", state: model.isolation, isLast: false)
             StepRow(title: "Field calibration", state: model.calibration, isLast: false,
                     detail: String(format: "%.0f yds across", store.calibration.yardsAcross))
-            StepRow(title: "Rendering telemetry", state: model.rendering, isLast: true)
+            StepRow(title: "Rendering telemetry", state: model.rendering, isLast: model.completedPlay == nil)
+
+            aiSection
 
             if let play = model.completedPlay {
                 Button {
@@ -154,6 +156,54 @@ struct UploadView: View {
             }
         }
         .card()
+    }
+
+    // MARK: AI breakdown
+
+    @ViewBuilder
+    private var aiSection: some View {
+        if AuthManager.shared.user != nil, model.completedPlay != nil {
+            switch model.aiStep {
+            case .idle:
+                EmptyView()
+            case .active(let step):
+                HStack(spacing: 10) {
+                    ProgressView().tint(Theme.accent)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("AI breakdown").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                        Text(step).font(.caption).foregroundStyle(Theme.secondary)
+                    }
+                    Spacer()
+                }
+                .padding(.top, 12)
+            case .done:
+                HStack(spacing: 10) {
+                    Image(systemName: "sparkles")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 30, height: 30)
+                        .background(Theme.accent, in: .circle)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("AI breakdown ready").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                        Text("Coach-grade notes on this play").font(.caption).foregroundStyle(Theme.secondary)
+                    }
+                    Spacer()
+                }
+                .padding(.top, 12)
+            case .failed(let message):
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("AI breakdown couldn't finish").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                    Text(message).font(.caption).foregroundStyle(Theme.secondary)
+                    Button("Try again") {
+                        Haptics.light()
+                        if let play = model.completedPlay { model.startAI(play: play, store: store) }
+                    }
+                    .font(.caption.weight(.bold))
+                    .tint(Theme.accent)
+                }
+                .padding(.top, 12)
+            }
+        }
     }
 
     // MARK: Recent

@@ -105,6 +105,16 @@ final class PlayStore {
         save()
     }
 
+    /// Saves a finished AI insight result onto its play and syncs it.
+    func updateAIInsights(playID: UUID, result: AIInsightResult) {
+        guard let i = plays.firstIndex(where: { $0.id == playID }) else { return }
+        plays[i].aiInsights = result
+        plays[i].aiScore = result.score
+        plays[i].updatedAt = Date()
+        plays[i].needsUpload = true
+        save()
+    }
+
     /// Replaces a play in place without touching sync flags (used by the sync engine).
     func replaceFromCloud(_ play: Play) {
         if let i = plays.firstIndex(where: { $0.id == play.id }) {

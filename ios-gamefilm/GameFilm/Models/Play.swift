@@ -100,6 +100,10 @@ nonisolated struct Play: Codable, Hashable, Identifiable, Sendable {
     var needsUpload: Bool = true
     /// True once the clip file is stored in the cloud bucket.
     var videoUploaded: Bool = false
+    /// AI-generated breakdown from the model. Nil until the job finishes.
+    var aiInsights: AIInsightResult?
+    /// AI score 0–100, charted over time in Progress.
+    var aiScore: Int?
 
     var aspect: Double { frameHeight / max(frameWidth, 1) }
 
@@ -111,6 +115,7 @@ extension Play {
     nonisolated private enum CodingKeys: String, CodingKey {
         case id, title, position, date, source, videoFileName, duration, frameWidth, frameHeight
         case yardsAcross, downfieldSign, samples, metrics, insights, updatedAt, needsUpload, videoUploaded
+        case aiInsights, aiScore
     }
 
     nonisolated init(from decoder: Decoder) throws {
@@ -132,6 +137,8 @@ extension Play {
         updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? date
         needsUpload = try c.decodeIfPresent(Bool.self, forKey: .needsUpload) ?? true
         videoUploaded = try c.decodeIfPresent(Bool.self, forKey: .videoUploaded) ?? false
+        aiInsights = try? c.decodeIfPresent(AIInsightResult.self, forKey: .aiInsights)
+        aiScore = try? c.decodeIfPresent(Int.self, forKey: .aiScore)
     }
 }
 

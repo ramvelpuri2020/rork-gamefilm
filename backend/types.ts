@@ -18,6 +18,63 @@ export type Database = {
   }
   public: {
     Tables: {
+      ai_insight_jobs: {
+        Row: {
+          completion_tokens: number | null
+          cost_estimate_usd: number | null
+          created_at: string
+          error: string | null
+          id: string
+          play_id: string
+          prompt_tokens: number | null
+          result: Json | null
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          completion_tokens?: number | null
+          cost_estimate_usd?: number | null
+          created_at?: string
+          error?: string | null
+          id?: string
+          play_id: string
+          prompt_tokens?: number | null
+          result?: Json | null
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          completion_tokens?: number | null
+          cost_estimate_usd?: number | null
+          created_at?: string
+          error?: string | null
+          id?: string
+          play_id?: string
+          prompt_tokens?: number | null
+          result?: Json | null
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_insight_jobs_play_id_fkey"
+            columns: ["play_id"]
+            isOneToOne: false
+            referencedRelation: "plays"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ai_insight_jobs_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       daily_progress: {
         Row: {
           day: string
@@ -87,6 +144,8 @@ export type Database = {
       }
       plays: {
         Row: {
+          ai_insights: Json | null
+          ai_score: number | null
           created_at: string | null
           deleted: boolean
           downfield_sign: number
@@ -108,6 +167,8 @@ export type Database = {
           yards_across: number
         }
         Insert: {
+          ai_insights?: Json | null
+          ai_score?: number | null
           created_at?: string | null
           deleted?: boolean
           downfield_sign?: number
@@ -129,6 +190,8 @@ export type Database = {
           yards_across?: number
         }
         Update: {
+          ai_insights?: Json | null
+          ai_score?: number | null
           created_at?: string | null
           deleted?: boolean
           downfield_sign?: number

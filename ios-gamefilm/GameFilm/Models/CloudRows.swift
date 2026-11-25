@@ -18,6 +18,8 @@ nonisolated struct PlayRow: Codable, Sendable {
     let samples: [TelemetrySample]
     let metrics: PlayMetrics
     let insights: [Insight]
+    let aiInsights: AIInsightResult?
+    let aiScore: Int?
     let deleted: Bool
     let updatedAt: Date
 
@@ -32,6 +34,8 @@ nonisolated struct PlayRow: Codable, Sendable {
         case yardsAcross = "yards_across"
         case downfieldSign = "downfield_sign"
         case updatedAt = "updated_at"
+        case aiInsights = "ai_insights"
+        case aiScore = "ai_score"
     }
 
     init(play: Play, userId: String) {
@@ -51,6 +55,8 @@ nonisolated struct PlayRow: Codable, Sendable {
         samples = play.samples
         metrics = play.metrics
         insights = play.insights
+        aiInsights = play.aiInsights
+        aiScore = play.aiScore
         deleted = false
         updatedAt = play.updatedAt
     }
@@ -72,6 +78,8 @@ nonisolated struct PlayRow: Codable, Sendable {
         samples = []
         metrics = .empty
         insights = []
+        aiInsights = nil
+        aiScore = nil
         deleted = true
         updatedAt = Date()
     }
@@ -94,7 +102,9 @@ nonisolated struct PlayRow: Codable, Sendable {
             insights: insights,
             updatedAt: updatedAt,
             needsUpload: false,
-            videoUploaded: videoUploaded
+            videoUploaded: videoUploaded,
+            aiInsights: aiInsights,
+            aiScore: aiScore
         )
     }
 }

@@ -206,6 +206,21 @@ struct AnalysisView: View {
                 }
                 .card()
 
+                if let ai = play.aiInsights {
+                    AIBreakdownCard(
+                        ai: ai,
+                        isPro: purchases.isPro,
+                        onLocked: {
+                            Haptics.light()
+                            showPaywall = true
+                        },
+                        seek: { seconds in
+                            replay.pause()
+                            withAnimation(.easeInOut) { replay.seek(to: seconds) }
+                        }
+                    )
+                }
+
                 Button {
                     Task { await export(play) }
                 } label: {
@@ -467,6 +482,123 @@ struct FullscreenReplay: View {
                     .background(.white, in: .rect(cornerRadius: 24))
             }
             .padding(16)
+        }
+    }
+}
+
+/// The AI-generated coach breakdown. Pro sees everything; free sees the summary
+/// plus the first couple of points with the rest teased behind the paywall.
+struct AIBreakdownCard: View {
+    let ai: AIInsightResult
+    let isPro: Bool
+    let onLocked: () -> Void
+    let seek: (Double) -> Void
+
+    private var freeLimit: Int { 2 }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: "sparkles")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(Theme.accent)
+                Text("AI coach breakdown").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                Spacer()
+                ScoreRing(score: ai.score, size: 44)
+            }
+
+            Text(ai.summary)
+                .font(.subheadline)
+                .foregroundStyle(Theme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if !ai.strengths.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(ai.strengths.indices, id: \.self) { index in
+                        if isPro || index < freeLimit {
+                            HStack(alignment: .top, spacing: 8) {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(Theme.success)
+                                    .padding(.top, 2)
+                                Text(ai.strengths[index])
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(Theme.ink)
+                                    .multilineTextAlignment(.leading)
+                            }
+                        }
+                    }
+                }
+            }
+
+            ForEach(ai.issues.indices, id: \.self) { index in
+                issueRow(index: index, issue: ai.issues[index])
+                if index < ai.issues.count - 1 {
+                    Divider().overlay(Theme.hairline)
+                }
+            }
+
+            if isPro, !ai.drills.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Drills").font(.caption.weight(.heavy)).foregroundStyle(Theme.secondary)
+                    ForEach(ai.drills.indices, id: \.self) { index in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(ai.drills[index].name).font(.caption.weight(.bold)).foregroundStyle(Theme.ink)
+                            Text(ai.drills[index].why).font(.caption).foregroundStyle(Theme.secondary)
+                                .multilineTextAlignment(.leading)
+                        }
+                    }
+                }
+                .padding(10)
+                .background(Theme.chip, in: .rect(cornerRadius: 14))
+            }
+
+            if !isPro {
+                Button {
+                    Haptics.light()
+                    onLocked()
+                } label: {
+                    Label("Unlock the full breakdown with Pro", systemImage: "lock.fill")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 46)
+                        .background(Theme.accent, in: .capsule)
+                }
+            }
+        }
+        .card()
+    }
+
+    @ViewBuilder
+    private func issueRow(index: Int, issue: AIInsightIssue) -> some View {
+        let locked = !isPro && index >= freeLimit
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: locked ? "lock.fill" : "exclamationmark.circle.fill")
+                .font(.caption.weight(.bold))
+                .foregroundStyle(locked ? Theme.secondary : Theme.accent)
+                .padding(.top, 2)
+                .frame(width: 16)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(issue.title).font(.caption.weight(.bold)).foregroundStyle(Theme.ink)
+                if !locked {
+                    Text(issue.detail).font(.caption).foregroundStyle(Theme.secondary)
+                        .multilineTextAlignment(.leading)
+                } else {
+                    Text("Detailed fix available with Pro")
+                        .font(.caption.italic()).foregroundStyle(Theme.secondary)
+                }
+            }
+            Spacer(minLength: 4)
+            if let seconds = issue.timestampSeconds, !locked {
+                Button(seconds.timecode) {
+                    Haptics.light()
+                    seek(seconds)
+                }
+                .font(.caption.weight(.semibold))
+                .monospacedDigit()
+                .tint(Theme.accent)
+            }
         }
     }
 }

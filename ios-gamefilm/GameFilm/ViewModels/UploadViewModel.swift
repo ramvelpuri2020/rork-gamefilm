@@ -9,6 +9,13 @@ enum StepState: Equatable {
 
 @Observable
 final class UploadViewModel {
+    enum AIStep: Equatable {
+        case idle
+        case active(String)
+        case done
+        case failed(String)
+    }
+
     var isProcessing = false
     var clipName = ""
     var isolation: StepState = .waiting
@@ -16,8 +23,10 @@ final class UploadViewModel {
     var rendering: StepState = .waiting
     var errorMessage: String?
     var completedPlay: Play?
+    var aiStep: AIStep = .idle
 
     private var task: Task<Void, Never>?
+    private var aiTask: Task<Void, Never>?
 
     func start(movie: PickedMovie, position: PlayerPosition, store: PlayStore) {
         task?.cancel()
@@ -65,6 +74,7 @@ final class UploadViewModel {
                 store.add(play)
                 completedPlay = play
                 isProcessing = false
+                startAI(play: play, store: store)
             } catch is CancellationError {
                 isProcessing = false
                 try? FileManager.default.removeItem(at: movie.url)
@@ -85,10 +95,32 @@ final class UploadViewModel {
         rendering = .waiting
     }
 
+    /// Runs the AI insight pipeline in the background once tracking finished.
+    func startAI(play: Play, store: PlayStore) {
+        aiTask?.cancel()
+        guard AuthManager.shared.user != nil else { return }
+        guard let source = store.videoURL(for: play) else { return }
+        aiStep = .active("Compressing film")
+        aiTask = Task { [weak self] in
+            do {
+                let result = try await AIInsightService.run(for: play, sourceURL: source) { step in
+                    Task { @MainActor in self?.aiStep = .active(step) }
+                }
+                store.updateAIInsights(playID: play.id, result: result)
+                self?.aiStep = .done
+            } catch is CancellationError {
+                self?.aiStep = .idle
+            } catch {
+                self?.aiStep = .failed(error.localizedDescription)
+            }
+        }
+    }
+
     func reset() {
         completedPlay = nil
         isolation = .waiting
         calibration = .waiting
         rendering = .waiting
+        aiStep = .idle
     }
 }

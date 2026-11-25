@@ -9,6 +9,7 @@ struct GameFilmApp: App {
 
     init() {
         PurchaseManager.configure()
+        AIInsightService.cleanupTempFiles()
         let store = PlayStore()
         _store = State(initialValue: store)
         _sync = State(initialValue: CloudSync(store: store, auth: AuthManager.shared))
