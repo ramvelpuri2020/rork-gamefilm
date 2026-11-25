@@ -13,6 +13,11 @@
       "name": "Backend",
       "path": "backend",
       "framework": "supabase"
+    },
+    {
+      "name": "GameFilm Web",
+      "path": "web-gamefilm-web",
+      "framework": "web"
     }
   ]
 }
